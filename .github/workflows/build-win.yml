@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: '3.10'
       - name: Cache libraries
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             Libraries
@@ -35,15 +35,24 @@ jobs:
         shell: pwsh
         run: |
           $installer = "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_installer.exe"
-          $vs = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise"
+          $vs = "C:\Program Files\Microsoft Visual Studio\18\Enterprise"
           if (Test-Path $installer) {
-            Start-Process -Wait -FilePath $installer -ArgumentList "modify --installPath `"$vs`" --add Microsoft.VisualStudio.Component.VC.ATL --add Microsoft.VisualStudio.Component.VC.ATLMFC --quiet --norestart"
+            Start-Process -Wait -FilePath $installer -ArgumentList "modify --installPath `"$vs`" --add Microsoft.VisualStudio.Component.VC.ATL --add Microsoft.VisualStudio.Component.VC.ATLMFC --add Microsoft.VisualStudio.Component.VC.14.44.17.14.ATL --add Microsoft.VisualStudio.Component.VC.14.44.17.14.ATLMFC --add Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64 --quiet --norestart"
           }
       - name: Prepare libraries
         shell: cmd
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
           tdesktop\Telegram\build\prepare\win.bat
+      - name: Save libraries cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            Libraries
+            ThirdParty
+            win64
+          key: ayugram-libs-${{ hashFiles('tdesktop/Telegram/build/prepare/prepare.py') }}
       - name: Configure and build
         shell: cmd
         run: |
