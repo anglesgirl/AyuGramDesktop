@@ -31,6 +31,14 @@ jobs:
           cargo build --release --target x86_64-pc-windows-msvc
           New-Item -ItemType Directory -Force target/release | Out-Null
           Copy-Item target/x86_64-pc-windows-msvc/release/tgwsproxy.lib target/release/tgwsproxy.lib
+      - name: Install ATL/MFC
+        shell: pwsh
+        run: |
+          $installer = "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_installer.exe"
+          $vs = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise"
+          if (Test-Path $installer) {
+            Start-Process -Wait -FilePath $installer -ArgumentList "modify --installPath `"$vs`" --add Microsoft.VisualStudio.Component.VC.ATL --add Microsoft.VisualStudio.Component.VC.ATLMFC --quiet --norestart"
+          }
       - name: Prepare libraries
         shell: cmd
         run: |
