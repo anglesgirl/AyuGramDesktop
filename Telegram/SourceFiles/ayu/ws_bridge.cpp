@@ -8,6 +8,7 @@
 
 #include "ayu/ayu_settings.h"
 #include "core/application.h"
+#include "core/core_settings.h"
 #include "mtproto/mtproto_proxy_data.h"
 #include "storage/localstorage.h"
 

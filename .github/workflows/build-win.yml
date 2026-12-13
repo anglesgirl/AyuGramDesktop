@@ -59,7 +59,7 @@ jobs:
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
           cd tdesktop\Telegram
           call configure.bat x64 -D TDESKTOP_API_ID=2040 -D TDESKTOP_API_HASH=b18441a1ff607e10a989891a5462e627
-          cmake --build ..\out --config Release --target Telegram
+          cmake --build ..\out --config Release --target Telegram --parallel 2 -- /p:CL_MPCount=2
       - uses: actions/upload-artifact@v4
         with:
           name: AyuGram-wsbridge-win64
