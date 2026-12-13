@@ -8,6 +8,12 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 350
     steps:
+      - name: Configure pagefile
+        uses: al-cheb/configure-pagefile-action@v1.4
+        with:
+          minimum-size: 32GB
+          maximum-size: 32GB
+          disk-root: "D:"
       - uses: actions/checkout@v4
         with:
           path: tdesktop
@@ -16,6 +22,7 @@ jobs:
         with:
           python-version: '3.10'
       - name: Cache libraries
+        id: libs-cache
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -45,7 +52,7 @@ jobs:
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
           tdesktop\Telegram\build\prepare\win.bat
       - name: Save libraries cache
-        if: always()
+        if: always() && steps.libs-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
