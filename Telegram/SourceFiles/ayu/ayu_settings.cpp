@@ -580,6 +580,30 @@ void AyuSettings::setDisableAds(bool val) {
 	save();
 }
 
+void AyuSettings::setWsBridgeEnabled(bool val) {
+	if (_wsBridgeEnabled.current() == val) return;
+	_wsBridgeEnabled = val;
+	save();
+}
+
+void AyuSettings::setWsBridgeCfEnabled(bool val) {
+	if (_wsBridgeCfEnabled.current() == val) return;
+	_wsBridgeCfEnabled = val;
+	save();
+}
+
+void AyuSettings::setWsBridgeCustomDomain(const QString &val) {
+	if (_wsBridgeCustomDomain.current() == val) return;
+	_wsBridgeCustomDomain = val;
+	save();
+}
+
+void AyuSettings::setWsBridgeFixedIpRange(const QString &val) {
+	if (_wsBridgeFixedIpRange.current() == val) return;
+	_wsBridgeFixedIpRange = val;
+	save();
+}
+
 void AyuSettings::setDisableStories(bool val) {
 	if (_disableStories.current() == val) return;
 	_disableStories = val;
@@ -1087,6 +1111,10 @@ void to_json(nlohmann::json &j, const AyuSettings &s) {
 		{"hideFromBlocked", s._hideFromBlocked.current()},
 		{"semiTransparentDeletedMessages", s._semiTransparentDeletedMessages.current()},
 		{"disableAds", s._disableAds.current()},
+		{"wsBridgeEnabled", s._wsBridgeEnabled.current()},
+		{"wsBridgeCfEnabled", s._wsBridgeCfEnabled.current()},
+		{"wsBridgeCustomDomain", s._wsBridgeCustomDomain.current().toStdString()},
+		{"wsBridgeFixedIpRange", s._wsBridgeFixedIpRange.current().toStdString()},
 		{"disableStories", s._disableStories.current()},
 		{"disableCustomBackgrounds", s._disableCustomBackgrounds.current()},
 		{"hidePremiumStatuses", s._hidePremiumStatuses.current()},
@@ -1191,6 +1219,10 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	s._hideFromBlocked = j.value("hideFromBlocked", defaults._hideFromBlocked.current());
 	s._semiTransparentDeletedMessages = j.value("semiTransparentDeletedMessages", defaults._semiTransparentDeletedMessages.current());
 	s._disableAds = j.value("disableAds", defaults._disableAds.current());
+	s._wsBridgeEnabled = j.value("wsBridgeEnabled", defaults._wsBridgeEnabled.current());
+	s._wsBridgeCfEnabled = j.value("wsBridgeCfEnabled", defaults._wsBridgeCfEnabled.current());
+	s._wsBridgeCustomDomain = QString::fromStdString(j.value("wsBridgeCustomDomain", std::string()));
+	s._wsBridgeFixedIpRange = QString::fromStdString(j.value("wsBridgeFixedIpRange", std::string()));
 	s._disableStories = j.value("disableStories", defaults._disableStories.current());
 	s._disableCustomBackgrounds = j.value("disableCustomBackgrounds", defaults._disableCustomBackgrounds.current());
 	s._hidePremiumStatuses = j.value("hidePremiumStatuses", defaults._hidePremiumStatuses.current());

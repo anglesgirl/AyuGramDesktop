@@ -116,6 +116,8 @@ set(ayugram_files
         ayu/ayu_state.h
         ayu/ayu_settings.cpp
         ayu/ayu_settings.h
+        ayu/ws_bridge.cpp
+        ayu/ws_bridge.h
         ayu/ayu_lang.cpp
         ayu/ayu_lang.h
         ayu/ayu_infra.cpp
@@ -2627,6 +2629,12 @@ else()
 endif()
 
 set_target_properties(Telegram PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${output_folder})
+
+# CF WS bridge Rust staticlib (built by CI into ThirdParty/tgwsproxy/target).
+set(tgwsproxy_lib "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/tgwsproxy/target/release/tgwsproxy.lib")
+if (EXISTS "${tgwsproxy_lib}")
+    target_link_libraries(Telegram PRIVATE "${tgwsproxy_lib}" ws2_32 userenv bcrypt ntdll)
+endif()
 
 if (MSVC)
     target_link_libraries(Telegram

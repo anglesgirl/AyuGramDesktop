@@ -8,6 +8,8 @@
 
 #include "lang_auto.h"
 #include "ayu/ayu_settings.h"
+#include "ayu/ws_bridge.h"
+#include <QInputDialog>
 #include "ayu/ui/boxes/donate_qr_box.h"
 #include "ayu/ui/settings/ayu_builder.h"
 #include "ayu/ui/settings/settings_ayu_utils.h"
@@ -195,6 +197,64 @@ void BuildCrashReporting(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 
 void BuildOtherThings(SectionBuilder &builder) {
 	const auto controller = builder.controller();
+
+	{
+		AyuSectionBuilder ayu(builder);
+		ayu.addToggle({
+			.id = u"ayu/wsBridgeEnabled"_q,
+			.title = rpl::single(u"CF WS Bridge (built-in)"_q),
+			.getter = [] { return AyuSettings::getInstance().wsBridgeEnabled(); },
+			.setter = [](bool v) {
+				AyuSettings::getInstance().setWsBridgeEnabled(v);
+				AyuWsBridge::ApplyFromSettings();
+			},
+		});
+		ayu.addToggle({
+			.id = u"ayu/wsBridgeCfEnabled"_q,
+			.title = rpl::single(u"CF WS Bridge: Cloudflare mode"_q),
+			.getter = [] { return AyuSettings::getInstance().wsBridgeCfEnabled(); },
+			.setter = [](bool v) {
+				AyuSettings::getInstance().setWsBridgeCfEnabled(v);
+				AyuWsBridge::ApplyFromSettings();
+			},
+		});
+	}
+	builder.addButton({
+		.id = u"ayu/wsBridgeCustomDomain"_q,
+		.title = rpl::single(u"CF WS Bridge: custom domain"_q),
+		.onClick = [=] {
+			bool ok = false;
+			const auto text = QInputDialog::getText(
+				nullptr,
+				u"CF WS Bridge"_q,
+				u"Custom domain (empty = default pool)"_q,
+				QLineEdit::Normal,
+				AyuSettings::getInstance().wsBridgeCustomDomain(),
+				&ok);
+			if (ok) {
+				AyuSettings::getInstance().setWsBridgeCustomDomain(text.trimmed());
+				AyuWsBridge::ApplyFromSettings();
+			}
+		},
+	});
+	builder.addButton({
+		.id = u"ayu/wsBridgeFixedIpRange"_q,
+		.title = rpl::single(u"CF WS Bridge: fixed IP range"_q),
+		.onClick = [=] {
+			bool ok = false;
+			const auto text = QInputDialog::getText(
+				nullptr,
+				u"CF WS Bridge"_q,
+				u"Fixed IP range a.b.c.d-e.f.g.h (empty = DoH)"_q,
+				QLineEdit::Normal,
+				AyuSettings::getInstance().wsBridgeFixedIpRange(),
+				&ok);
+			if (ok) {
+				AyuSettings::getInstance().setWsBridgeFixedIpRange(text.trimmed());
+				AyuWsBridge::ApplyFromSettings();
+			}
+		},
+	});
 
 	builder.addSkip();
 	builder.addButton({

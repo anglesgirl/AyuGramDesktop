@@ -1,0 +1,49 @@
+name: Build Windows (WS bridge)
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/ws-bridge]
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tdesktop
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Cache libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            Libraries
+            ThirdParty
+            win64
+          key: ayugram-libs-${{ hashFiles('tdesktop/Telegram/build/prepare/prepare.py') }}
+      - name: Build Rust bridge staticlib
+        shell: pwsh
+        run: |
+          rustup target add x86_64-pc-windows-msvc
+          cd tdesktop/Telegram/ThirdParty/tgwsproxy
+          cargo build --release --target x86_64-pc-windows-msvc
+          New-Item -ItemType Directory -Force target/release | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/tgwsproxy.lib target/release/tgwsproxy.lib
+      - name: Prepare libraries
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
+          tdesktop\Telegram\build\prepare\win.bat
+      - name: Configure and build
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
+          cd tdesktop\Telegram
+          call configure.bat x64 -D TDESKTOP_API_ID=2040 -D TDESKTOP_API_HASH=b18441a1ff607e10a989891a5462e627
+          cmake --build ..\out --config Release --target Telegram
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AyuGram-wsbridge-win64
+          path: tdesktop/out/Release/*.exe

@@ -275,6 +275,14 @@ public:
 	[[nodiscard]] bool hideFromBlocked() const { return _hideFromBlocked.current(); }
 	[[nodiscard]] bool semiTransparentDeletedMessages() const { return _semiTransparentDeletedMessages.current(); }
 	[[nodiscard]] bool disableAds() const { return _disableAds.current(); }
+	[[nodiscard]] bool wsBridgeEnabled() const { return _wsBridgeEnabled.current(); }
+	void setWsBridgeEnabled(bool val);
+	[[nodiscard]] bool wsBridgeCfEnabled() const { return _wsBridgeCfEnabled.current(); }
+	void setWsBridgeCfEnabled(bool val);
+	[[nodiscard]] const QString &wsBridgeCustomDomain() const { return _wsBridgeCustomDomain.current(); }
+	void setWsBridgeCustomDomain(const QString &val);
+	[[nodiscard]] const QString &wsBridgeFixedIpRange() const { return _wsBridgeFixedIpRange.current(); }
+	void setWsBridgeFixedIpRange(const QString &val);
 	[[nodiscard]] bool disableStories() const { return _disableStories.current(); }
 	[[nodiscard]] bool disableCustomBackgrounds() const { return _disableCustomBackgrounds.current(); }
 	[[nodiscard]] bool hidePremiumStatuses() const { return _hidePremiumStatuses.current(); }
@@ -633,6 +641,10 @@ private:
 	rpl::variable<bool> _hideFromBlocked = false;
 	rpl::variable<bool> _semiTransparentDeletedMessages = false;
 	rpl::variable<bool> _disableAds = true;
+	rpl::variable<bool> _wsBridgeEnabled = false;
+	rpl::variable<bool> _wsBridgeCfEnabled = true;
+	rpl::variable<QString> _wsBridgeCustomDomain;
+	rpl::variable<QString> _wsBridgeFixedIpRange;
 	rpl::variable<bool> _disableStories = false;
 	rpl::variable<bool> _disableCustomBackgrounds = false;
 	rpl::variable<bool> _showOnlyAddedEmojisAndStickers = false;
