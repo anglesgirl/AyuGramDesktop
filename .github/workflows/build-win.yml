@@ -3,17 +3,41 @@ on:
   workflow_dispatch:
   push:
     branches: [feat/ws-bridge]
+concurrency:
+  group: build-win-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
-    runs-on: windows-2025
+    runs-on: windows-latest
     timeout-minutes: 350
     steps:
+      # Borrowed from n3vzery/kilogram win.yml: free disk before the build.
+      - name: Clean up preinstalled software
+        shell: powershell
+        run: |
+          $before = (Get-PSDrive C).Free / 1GB
+          try {
+            $docker = Get-Service -Name docker -ErrorAction SilentlyContinue
+            if ($docker -and $docker.Status -eq 'Running') {
+              docker system prune -a -f 2>&1 | Out-Null
+              Stop-Service -Name docker -ErrorAction SilentlyContinue
+            }
+          } catch {}
+          wsl --shutdown 2> $null
+          Remove-Item "C:\Android", "$env:LOCALAPPDATA\Android", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "$env:LOCALAPPDATA\Docker", "C:\ProgramData\DockerDesktop", "C:\ProgramData\Docker", "C:\Program Files\PostgreSQL", "C:\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\Program Files (x86)\LLVM", "C:\vcpkg", "C:\tools", "C:\ProgramData\Chocolatey", "C:\Program Files\Microsoft SQL Server", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache" -Recurse -Force -ErrorAction SilentlyContinue
+          Get-ChildItem "C:\ProgramData\Microsoft\VisualStudio\Packages" -Exclude _Instances -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          if (Test-Path 'C:\hostedtoolcache\windows') {
+            Get-ChildItem 'C:\hostedtoolcache\windows' -Exclude 'Python' | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          }
+          Write-Host ('{0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
+          exit 0
       - name: Configure pagefile
         uses: al-cheb/configure-pagefile-action@v1.4
         with:
-          minimum-size: 32GB
+          minimum-size: 8GB
           maximum-size: 32GB
-          disk-root: "D:"
+          disk-root: "C:"
       - uses: actions/checkout@v4
         with:
           path: tdesktop
@@ -30,11 +54,13 @@ jobs:
             ThirdParty
             win64
           key: ayugram-libs-${{ hashFiles('tdesktop/Telegram/build/prepare/prepare.py') }}
+          restore-keys: ayugram-libs-
       - name: Build Rust bridge staticlib
         shell: pwsh
         run: |
           rustup target add x86_64-pc-windows-msvc
           cd tdesktop/Telegram/ThirdParty/tgwsproxy
+          $env:CARGO_INCREMENTAL = "0"
           cargo build --release --target x86_64-pc-windows-msvc
           New-Item -ItemType Directory -Force target/release | Out-Null
           Copy-Item target/x86_64-pc-windows-msvc/release/tgwsproxy.lib target/release/tgwsproxy.lib
@@ -50,7 +76,8 @@ jobs:
         shell: cmd
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
-          tdesktop\Telegram\build\prepare\win.bat
+          set CARGO_INCREMENTAL=0
+          tdesktop\Telegram\build\prepare\win.bat silent
       - name: Save libraries cache
         if: always() && steps.libs-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -60,14 +87,80 @@ jobs:
             ThirdParty
             win64
           key: ayugram-libs-${{ hashFiles('tdesktop/Telegram/build/prepare/prepare.py') }}
+      # Borrowed from People-11 win2.yml: cache the desktop out/ tree so a
+      # failed run resumes incrementally instead of recompiling everything.
+      - name: Restore desktop cache
+        id: desktop-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            tdesktop/out
+            !tdesktop/out/Release/**
+            !tdesktop/out/**/*.lib
+            !tdesktop/out/**/*.exe
+            !tdesktop/out/**/*.dll
+            !tdesktop/out/**/*.pdb
+            !tdesktop/out/**/*.ilk
+            !tdesktop/out/**/*.exp
+          key: ayugram-desktop-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ayugram-desktop-
+      # People-11 timestamp fix: sources unchanged since the cached commit
+      # get an old mtime so MSBuild reuses cached objects; changed files now.
+      - name: Restore desktop cache timestamps
+        if: steps.desktop-cache.outputs.cache-matched-key != ''
+        shell: powershell
+        run: |
+          cd tdesktop
+          $matchedKey = '${{ steps.desktop-cache.outputs.cache-matched-key }}'
+          if ($matchedKey -notmatch '-desktop-([0-9a-f]{40})-\d+-\d+$') { throw "Unexpected desktop cache key: $matchedKey" }
+          $cacheCommit = $Matches[1]
+          git fetch --no-tags --depth=1 origin $cacheCommit
+          if ($LASTEXITCODE) { throw "Could not fetch desktop cache commit $cacheCommit" }
+          $root = (Get-Location).Path
+          $baseline = [DateTime]::new(2000, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+          git -c core.quotepath=false ls-files --recurse-submodules | ForEach-Object {
+            $path = Join-Path $root $_
+            if (Test-Path -LiteralPath $path -PathType Leaf) { [IO.File]::SetLastWriteTimeUtc($path, $baseline) }
+          }
+          $changed = @(git -c core.quotepath=false diff --name-only $cacheCommit HEAD)
+          if ($LASTEXITCODE) { throw "Could not compare desktop cache commit $cacheCommit" }
+          $current = [DateTime]::UtcNow
+          $changed | ForEach-Object {
+            $path = Join-Path $root $_
+            if (Test-Path -LiteralPath $path -PathType Leaf) {
+              [IO.File]::SetLastWriteTimeUtc($path, $current)
+            } elseif (Test-Path -LiteralPath $path -PathType Container) {
+              git -c core.quotepath=false -C $path ls-files --recurse-submodules | ForEach-Object {
+                [IO.File]::SetLastWriteTimeUtc((Join-Path $path $_), $current)
+              }
+            }
+          }
       - name: Configure and build
         shell: cmd
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
           cd tdesktop\Telegram
-          call configure.bat x64 -D TDESKTOP_API_ID=2040 -D TDESKTOP_API_HASH=b18441a1ff607e10a989891a5462e627
-          cmake --build ..\out --config Release --target Telegram --parallel 2 -- /p:CL_MPCount=2
+          call configure.bat x64 -D DESKTOP_APP_SPECIAL_TARGET=win64 -D CMAKE_CONFIGURATION_TYPES=Release -D CMAKE_COMPILE_WARNING_AS_ERROR=OFF -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON -D TDESKTOP_API_ID=2040 -D TDESKTOP_API_HASH=b18441a1ff607e10a989891a5462e627
+          if errorlevel 1 exit /b 1
+          cmake --build ..\out --config Release --target Telegram --parallel 2 -- /p:CL_MPCount=1 || cmake --build ..\out --config Release --target Telegram --parallel 1 -- /p:CL_MPCount=1
+      - name: Save desktop cache
+        if: always()
+        uses: actions/cache/save@v4
+        env:
+          ZSTD_CLEVEL: "1"
+        with:
+          path: |
+            tdesktop/out
+            !tdesktop/out/Release/**
+            !tdesktop/out/**/*.lib
+            !tdesktop/out/**/*.exe
+            !tdesktop/out/**/*.dll
+            !tdesktop/out/**/*.pdb
+            !tdesktop/out/**/*.ilk
+            !tdesktop/out/**/*.exp
+          key: ayugram-desktop-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
         with:
           name: AyuGram-wsbridge-win64
           path: tdesktop/out/Release/*.exe
+          if-no-files-found: error
