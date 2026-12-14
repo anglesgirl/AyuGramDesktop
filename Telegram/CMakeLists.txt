@@ -2634,6 +2634,8 @@ set_target_properties(Telegram PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${output_fold
 set(tgwsproxy_lib "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/tgwsproxy/target/release/tgwsproxy.lib")
 if (EXISTS "${tgwsproxy_lib}")
     target_link_libraries(Telegram PRIVATE "${tgwsproxy_lib}" ws2_32 userenv bcrypt ntdll)
+    # tlottie (also Rust) defines rust_eh_personality too; identical symbol.
+    target_link_options(Telegram PRIVATE "/FORCE:MULTIPLE")
 endif()
 
 if (MSVC)
