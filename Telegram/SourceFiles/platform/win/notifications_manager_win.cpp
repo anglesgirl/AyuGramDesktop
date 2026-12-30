@@ -34,6 +34,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtCore/QOperatingSystemVersion>
 
+#include <initializer_list>
+
 #include <Shobjidl.h>
 #include <shellapi.h>
 #include <strsafe.h>
@@ -372,6 +374,25 @@ bool SkipFlashBounceForCustom() {
 	return SkipToastForCustom();
 }
 
+// WHY: Hide() only closes the popup; the toast stays in Action Center
+// looking unread until removed from history by tag/group (16 chars max).
+[[nodiscard]] std::wstring ToastLabel(
+		std::initializer_list<uint64> values) {
+	auto hash = uint64(14695981039346656037ULL);
+	for (const auto value : values) {
+		for (auto i = 0; i != 8; ++i) {
+			hash ^= (value >> (i * 8)) & 0xFF;
+			hash *= 1099511628211ULL;
+		}
+	}
+	hash ^= hash >> 33;
+	hash *= 0xff51afd7ed558ccdULL;
+	hash ^= hash >> 33;
+	return QString::number(hash, 16)
+		.rightJustified(16, '0')
+		.toStdWString();
+}
+
 } // namespace
 
 void MaybePlaySoundForCustom(Fn<void()> playSound) {
@@ -456,6 +477,7 @@ private:
 		NotificationInfo &&info,
 		Ui::PeerUserpicView &userpicView);
 	void tryHide(const ToastNotification &notification);
+	void clearHistory();
 	[[nodiscard]] std::wstring ensureSendButtonIcon();
 
 	Window::Notifications::CachedUserpics _cachedUserpics;
@@ -483,6 +505,7 @@ bool Manager::Private::init() {
 	return base::WinRT::Try([&] {
 		_notifier = ToastNotificationManager::CreateToastNotifier(
 			AppUserModelId::Id());
+		clearHistory();
 	});
 }
 
@@ -503,6 +526,7 @@ void Manager::Private::clearAll() {
 			tryHide(notification);
 		}
 	}
+	clearHistory();
 }
 
 void Manager::Private::clearFromItem(not_null<HistoryItem*> item) {
@@ -626,12 +650,19 @@ void Manager::Private::afterNotificationActivated(
 
 void Manager::Private::clearNotification(NotificationId id) {
 	auto i = _notifications.find(id.contextId);
-	if (i != _notifications.cend()) {
-		i->second.remove(id.msgId);
-		if (i->second.empty()) {
-			_notifications.erase(i);
-		}
+	if (i == _notifications.cend()) {
+		return;
 	}
+	const auto j = i->second.find(id.msgId);
+	if (j == end(i->second)) {
+		return;
+	}
+	const auto taken = std::exchange(j->second, nullptr);
+	i->second.erase(j);
+	if (i->second.empty()) {
+		_notifications.erase(i);
+	}
+	tryHide(taken);
 }
 
 void Manager::Private::handleActivation(const ToastActivation &activation) {
@@ -683,8 +714,10 @@ void Manager::Private::handleActivation(const ToastActivation &activation) {
 	const auto manager = *_guarded;
 	if (action == "reply") {
 		manager->notificationReplied(id, text);
+		clearNotification(id);
 	} else if (action == "mark") {
 		manager->notificationReplied(id, TextWithTags());
+		clearNotification(id);
 	} else {
 		manager->notificationActivated(id, {
 			.draft = std::move(text),
@@ -801,6 +834,23 @@ bool Manager::Private::showNotificationInTryCatch(
 	};
 
 	auto toast = ToastNotification(toastXml);
+	if (modern) {
+		base::WinRT::Try([&] {
+			toast.Group(ToastLabel({
+				key.sessionId,
+				key.peerId.value,
+				uint64(info.topicRootId.bare),
+				info.monoforumPeerId.value,
+			}));
+			toast.Tag(ToastLabel({
+				key.sessionId,
+				key.peerId.value,
+				uint64(info.topicRootId.bare),
+				info.monoforumPeerId.value,
+				uint64(info.itemId.bare),
+			}));
+		});
+	}
 	const auto token1 = toast.Activated([=](
 			const ToastNotification &sender,
 			const winrt::Windows::Foundation::IInspectable &object) {
@@ -887,8 +937,26 @@ bool Manager::Private::showNotificationInTryCatch(
 }
 
 void Manager::Private::tryHide(const ToastNotification &notification) {
+	if (!notification) {
+		return;
+	}
 	base::WinRT::Try([&] {
 		_notifier.Hide(notification);
+	});
+	base::WinRT::Try([&] {
+		const auto tag = notification.Tag();
+		if (!tag.empty()) {
+			ToastNotificationManager::History().Remove(
+				tag,
+				notification.Group(),
+				AppUserModelId::Id());
+		}
+	});
+}
+
+void Manager::Private::clearHistory() {
+	base::WinRT::Try([&] {
+		ToastNotificationManager::History().Clear();
 	});
 }
 
